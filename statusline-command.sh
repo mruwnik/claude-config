@@ -56,14 +56,16 @@ usage_info="$(usage_seg 5h "$five")$(usage_seg 7d "$week")"
 # server that dies between turns shows red from the next turn on.
 # Transcripts reach 60MB+, so the fold is incremental: the cache holds the byte
 # offset already read, the fold state and the rendered statuses.
-MCP_SERVERS='A claude.ai equistamp (2)
+# Config dirs name the same server differently, so each letter takes
+# |-separated aliases and shows the best status among them.
+MCP_SERVERS='A claude.ai equistamp (2)|claude.ai Equistamp MCP 2.0
 M claude.ai memory
 D differ-review
-R raspberry'
+R raspberry|claude.ai raspberry'
 
 mcp_seg() {
     [ -f "$transcript" ] && [ -n "$session_id" ] || return 0
-    local dir="${TMPDIR:-/tmp}/claude-statusline-mcp4" cache size off=0 statuses='' state='{}'
+    local dir="${TMPDIR:-/tmp}/claude-statusline-mcp5" cache size off=0 statuses='' state='{}'
     cache="$dir/$session_id"
     size=$(stat -f %z "$transcript")
     [ -f "$cache" ] && IFS=$'\x1f' read -r off statuses state < "$cache"
@@ -80,7 +82,8 @@ mcp_seg() {
                 def srv: split("__") | .[1];
                 # A server awaiting OAuth still exposes these two tools; they mean "signed out", not connected.
                 def counts(names): [names[]? | select(startswith("mcp__") and (test("__(authenticate|complete_authentication)$") | not)) | srv] | group_by(.) | map({(.[0]): length}) | add // {};
-                ($servers | split("\n") | map(.[2:] | norm)) as $want
+                ($servers | split("\n") | map(.[2:] | split("|") | map(norm))) as $groups
+                | ($groups | add) as $want
                 | reduce (inputs | fromjson? | .attachment | select(.type? == "deferred_tools_delta")) as $d ($s;
                     (if $d.failedMcpServers == null then .t = {} else
                         .f = [$d.failedMcpServers[].name | norm] | .p = [$d.pendingMcpServers[]? | norm] end)
@@ -88,11 +91,12 @@ mcp_seg() {
                     | reduce (counts($d.removedNames) | to_entries[]) as $e (.; .t[$e.key] = (.t[$e.key] // 0) - $e.value)
                     | .t |= with_entries(select(.key as $k | $want | index($k))))
                 | . as $st
-                | [$want[] as $k | if ($st.p // [] | index($k)) then "p"
+                | [$groups[] | [.[] as $k | if ($st.p // [] | index($k)) then "p"
                     elif ($st.f // [] | index($k)) then "f"
                     elif ($st.t[$k] // 0) > 0 then "o"
                     elif $st.t | has($k) then "f"
-                    else "u" end] | join("") as $out
+                    else "u" end]
+                    | first(("o", "p", "f", "u") as $c | select(index($c)) | $c)] | join("") as $out
                 | "\($out)\u001f\($st | tojson)"'
         )
         # Advance only past a complete last line (a half-written delta would
