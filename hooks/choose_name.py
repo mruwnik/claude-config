@@ -826,6 +826,50 @@ def write_name(session_id: str, name: str, timeout: float = 30) -> None:
     print(f"DEBUG {time.time():.3f} writer wrote {path}", file=sys.stderr, flush=True)
 
 
+# The title becomes "<project> · <topic>" (session_topic.py), so the peer name is kept separately.
+def name_file(session_id: str) -> Path:
+    return Path.home() / ".claude" / "session-names" / session_id
+
+
+def saved_name(session_id: str) -> Optional[str]:
+    try:
+        return name_file(session_id).read_text()
+    except FileNotFoundError:
+        return None
+
+
+def save_name(session_id: str, name: str) -> None:
+    path = name_file(session_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(name)
+
+
+def known_name(peer_name: str) -> Optional[Name]:
+    return next((n for n in NAMES if n.name == peer_name.rsplit("-", 1)[0]), None)
+
+
+def live_name() -> Optional[str]:
+    """/clear starts a new session_id in the same process, whose sessions file still holds the peer name."""
+    pid = os.getppid()
+    for _ in range(3):
+        try:
+            name = json.loads((Path.home() / ".claude" / "sessions" / f"{pid}.json").read_text()).get("name", "")
+        except FileNotFoundError:
+            name = ""
+        if known_name(name):
+            return name
+        ps = subprocess.run(["ps", "-o", "ppid=", "-p", str(pid)], capture_output=True, text=True)
+        if not ps.stdout.strip():
+            return None
+        pid = int(ps.stdout)
+    return None
+
+
+def legacy_name(title: Optional[str]) -> Optional[str]:
+    """Sessions from before session-names/ have "<Name>-<project>" as their title."""
+    return title if title and known_name(title) else None
+
+
 def spawn_name_writer(session_id: str, name: str) -> None:
     if os.environ.get("CHOOSE_NAME_NO_WRITER"):
         return
@@ -927,15 +971,17 @@ Examples:
             print(describe(choose_name(args.source, args.category)))
         return
 
+    session_id = hook_input["session_id"]
     title = hook_input.get("session_title")
-    if title:
-        chosen = next((n for n in NAMES if n.name == title.rsplit("-", 1)[0]), None)
-        name = title
+    name = saved_name(session_id) or (title and live_name()) or legacy_name(title)
+    if name:
+        chosen = known_name(name)
     else:
         chosen = choose_name(args.source, args.category)
         name = f"{chosen.name}-{os.path.basename(hook_input.get('cwd', ''))}"
+    save_name(session_id, name)
     print(f"DEBUG {time.time():.3f} hook {sys.executable} {hook_input}", file=open("/tmp/choose_name_debug.log", "a"))
-    spawn_name_writer(hook_input["session_id"], name)
+    spawn_name_writer(session_id, name)
 
     context = f"{describe(chosen)}\n" if chosen else ""
     output = {"hookEventName": "SessionStart", "additionalContext": f"{context}Other sessions address you as {name}."}

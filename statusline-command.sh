@@ -11,13 +11,15 @@ input=$(cat)
 # whenever one of the optional values is empty.
 # Percentages are rounded in jq, not printf -- bash's printf %.0f rejects
 # "12.4" under any locale whose decimal separator isn't ".".
-IFS=$'\x1f' read -r cwd model_name tokens five week < <(
+IFS=$'\x1f' read -r cwd model_name tokens five week transcript session_id < <(
     printf '%s' "$input" | jq -r '[
         (.workspace.current_dir // ""),
         (.model.display_name // "?"),
         ((.context_window.total_input_tokens // 0) / 1000 | floor),
         (.rate_limits.five_hour.used_percentage // "" | if type == "number" then round else . end),
-        (.rate_limits.seven_day.used_percentage // "" | if type == "number" then round else . end)
+        (.rate_limits.seven_day.used_percentage // "" | if type == "number" then round else . end),
+        (.transcript_path // ""),
+        (.session_id // "")
     ] | map(tostring) | join("\u001f")'
 )
 
@@ -44,6 +46,76 @@ usage_seg() {
 
 usage_info="$(usage_seg 5h "$five")$(usage_seg 7d "$week")"
 
+# MCP segment: " mcp:A M D R", green connected, yellow pending, red failed/gone,
+# dim never seen. The stdin JSON has no MCP state, so it is read from the
+# session transcript's deferred_tools_delta attachments: their tool add/remove
+# names say what is connected, failedMcpServers/pendingMcpServers are snapshots
+# of the current failures, and a delta with null failedMcpServers is the full
+# re-listing written at compaction/resume, so it resets the tool counts.
+# The transcript only gets a delta when Claude next sends a request, so a
+# server that dies between turns shows red from the next turn on.
+# Transcripts reach 60MB+, so the fold is incremental: the cache holds the byte
+# offset already read, the fold state and the rendered statuses.
+MCP_SERVERS='A claude.ai equistamp (2)
+M claude.ai memory
+D differ-review
+R raspberry'
+
+mcp_seg() {
+    [ -f "$transcript" ] && [ -n "$session_id" ] || return 0
+    local dir="${TMPDIR:-/tmp}/claude-statusline-mcp4" cache size off=0 statuses='' state='{}'
+    cache="$dir/$session_id"
+    size=$(stat -f %z "$transcript")
+    [ -f "$cache" ] && IFS=$'\x1f' read -r off statuses state < "$cache"
+    # A render killed mid-write must not wedge every later one.
+    [[ "$off" =~ ^[0-9]+$ ]] && [[ "$state" == \{*\} ]] || { off=0; statuses=''; state='{}'; }
+    if [ "$size" != "$off" ]; then
+        [ "$size" -lt "$off" ] && { off=0; statuses=''; state='{}'; }
+        local deltas
+        deltas=$(tail -c +$((off + 1)) "$transcript" | head -c $((size - off)) |
+            LC_ALL=C grep -F '"type":"deferred_tools_delta"')
+        [ -n "$deltas" ] || [ -z "$statuses" ] && IFS=$'\x1f' read -r statuses state < <(
+            printf '%s' "$deltas" | jq -nRr --argjson s "$state" --arg servers "$MCP_SERVERS" '
+                def norm: gsub("[^A-Za-z0-9_-]+"; "_") | sub("_+$"; "");
+                def srv: split("__") | .[1];
+                # A server awaiting OAuth still exposes these two tools; they mean "signed out", not connected.
+                def counts(names): [names[]? | select(startswith("mcp__") and (test("__(authenticate|complete_authentication)$") | not)) | srv] | group_by(.) | map({(.[0]): length}) | add // {};
+                ($servers | split("\n") | map(.[2:] | norm)) as $want
+                | reduce (inputs | fromjson? | .attachment | select(.type? == "deferred_tools_delta")) as $d ($s;
+                    (if $d.failedMcpServers == null then .t = {} else
+                        .f = [$d.failedMcpServers[].name | norm] | .p = [$d.pendingMcpServers[]? | norm] end)
+                    | reduce (counts([$d.addedNames, $d.readdedNames | .[]?] | unique) | to_entries[]) as $e (.; .t[$e.key] += $e.value)
+                    | reduce (counts($d.removedNames) | to_entries[]) as $e (.; .t[$e.key] = (.t[$e.key] // 0) - $e.value)
+                    | .t |= with_entries(select(.key as $k | $want | index($k))))
+                | . as $st
+                | [$want[] as $k | if ($st.p // [] | index($k)) then "p"
+                    elif ($st.f // [] | index($k)) then "f"
+                    elif ($st.t[$k] // 0) > 0 then "o"
+                    elif $st.t | has($k) then "f"
+                    else "u" end] | join("") as $out
+                | "\($out)\u001f\($st | tojson)"'
+        )
+        # Advance only past a complete last line (a half-written delta would
+        # otherwise be skipped for good), and never cache a failed fold.
+        if [ -n "$statuses" ] && [ -z "$(tail -c +"$size" "$transcript" | head -c 1)" ]; then
+            [ -d "$dir" ] || mkdir -p "$dir"
+            printf '%s\x1f%s\x1f%s\n' "$size" "$statuses" "$state" > "$cache.$$" && mv "$cache.$$" "$cache"
+        fi
+    fi
+    [[ "$statuses" == *[opf]* ]] || return 0
+    local out='' i=0 letter color
+    while read -r letter _; do
+        case "${statuses:$i:1}" in
+            o) color='0;32' ;; p) color='0;33' ;; f) color='0;31' ;; *) color='2;37' ;;
+        esac
+        out+="${out:+ }\033[${color}m${letter}\033[0m"
+        i=$((i + 1))
+    done <<< "$MCP_SERVERS"
+    printf " \033[2;37mmcp:\033[0m%b" "$out"
+}
+
+mcp_info=$(mcp_seg)
+
 # Get git branch if in a git repo
 git_info=""
 if cd "$cwd" 2>/dev/null && git rev-parse --git-dir > /dev/null 2>&1; then
@@ -63,5 +135,5 @@ fi
 # Output: cyan directory name + git info + magenta model letter + dim [Nk] context size + usage
 # usage_info is passed as an argument, not spliced into the format string --
 # it contains literal % signs that printf would otherwise treat as directives.
-printf "\033[0;36m%s\033[0m%s \033[0;35m%s\033[0m\033[2;37m[%sk]\033[0m%s" \
-    "$dir_name" "$git_info" "$model_letter" "$tokens" "$usage_info"
+printf "\033[0;36m%s\033[0m%s \033[0;35m%s\033[0m\033[2;37m[%sk]\033[0m%s%s" \
+    "$dir_name" "$git_info" "$model_letter" "$tokens" "$usage_info" "$mcp_info"

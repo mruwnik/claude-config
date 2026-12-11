@@ -552,8 +552,9 @@ export const register: Register = (on, options) => {
 
   // A background run's summary rides on the task notification Claude Code sends when its Bash task ends.
   // Idle, the notification is a stored row and the summary is added to it. Mid-turn it is an attachment
-  // row the engine keeps as made, so the summary follows it as a row of its own.
-  on('session.append', async ($, e, next) => {
+  // row the engine keeps as made, so the summary follows it as a row of its own. Matched to the doors
+  // notifications use: unmatched, it is chained on rows cc-plugin-sec-default skips it for, and each skip posts a notice.
+  on('session.append', { door: ['prompt', 'delivery'] }, async ($, e, next) => {
     const blocks = e.message.content
     const taskId = blocks
       .map(b => (b.type === 'text' && typeof b.text === 'string' ? taskIdIn(b.text) : undefined))

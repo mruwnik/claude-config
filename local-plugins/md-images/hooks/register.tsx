@@ -33,28 +33,7 @@ function measure($: Pick<Engine, 'process' | 'plugin'>, src: string): Promise<Si
   return size
 }
 
-const USAGE = `# Inline images
-
-This terminal draws images in your replies. A line that starts with an image is drawn as a picture; an image mid-sentence or inside code stays text.
-
-- \`![alt](url-or-absolute-path)\` alone on a line: a picture at a moderate default width.
-- \`<img src="url-or-absolute-path" alt="..." width="8">\`: width in terminal columns, or a share of the pane (\`width="25%"\`).
-- Text after the tag on the same line is drawn to the image's right: one such line per item makes a thumbnail list.
-
-Use images where seeing helps (covers, charts, screenshots). For lists of things with pictures, prefer a thumbnail list (width 6-8) over full-size images. The person sees the images; you see only the links.`
-
-async function canShowImages($: Pick<Engine, 'process'>): Promise<boolean> {
-  const { stdout } = await $.process.run(['/usr/bin/printenv', 'TERM_PROGRAM', 'TERM'])
-  return /^(ghostty|xterm-kitty)$/m.test(stdout)
-}
-
 export const register: Register = on => {
-  on('prompt.compose', async ($, e, next) => {
-    const composed = await next(e)
-    if (!(await canShowImages($))) return composed
-    return { sections: [...composed.sections, { id: 'md-images:usage', text: USAGE, scope: 'session' as const }] }
-  })
-
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
     const { text } = e.props
     if (e.surface !== 'terminal' || !(text.includes('![') || text.includes('<img'))) return next(e)

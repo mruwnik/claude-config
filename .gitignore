@@ -55,3 +55,4 @@ __pycache__/
 # Plugin dev: per-session hot-reload folders, and types the engine writes into each plugin
 dev-mods/
 local-plugins/*/.claude-plugin/types/
+hooks/sound-packs

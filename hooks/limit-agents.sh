@@ -25,7 +25,9 @@ if [[ "$CGROUP_MAX" == "max" ]]; then
     # Unlimited container — fall back to host available memory
     AVAILABLE_MB=$(awk '/^MemAvailable:/ {print int($2/1024)}' /proc/meminfo)
 else
-    AVAILABLE_MB=$(( (CGROUP_MAX - CGROUP_CUR) / 1024 / 1024 ))
+    # memory.current counts page cache; inactive_file is reclaimable, so it is free for a new agent.
+    RECLAIMABLE=$(awk '/^inactive_file / {print $2}' /sys/fs/cgroup/memory.stat 2>/dev/null || echo 0)
+    AVAILABLE_MB=$(( (CGROUP_MAX - CGROUP_CUR + ${RECLAIMABLE:-0}) / 1024 / 1024 ))
 fi
 
 PANES=$(tmux list-panes -t claude -a 2>/dev/null | wc -l || echo 0)
