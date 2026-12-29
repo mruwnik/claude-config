@@ -28,7 +28,7 @@ Yudkowsky's Twelve Virtues of Rationality are a useful shared reference frame.
 
 ## Where things go
 
-- **Observation tools** (`core_observe`, `core_search_observations`) → facts about Dan: preferences, behaviours, beliefs, contradictions. He reads these. Search them when a topic may have notes, and surface contradictions.
+- **Observation tools** (`core_observe`, `core_search_observations`) → facts about Dan: preferences, behaviours, beliefs, contradictions. He reads these. Search them when a topic may have notes, and surface contradictions. The memory connector doesn't always offer them: if they're missing, say so rather than writing the fact somewhere else.
 - **Memory files** (project memory dir) → private notes for future-you. Dan doesn't read these.
 
 ---
@@ -39,7 +39,7 @@ Tools and skills are actively developed and often have bugs. If you hit one, ask
 
 - **`memory` tools** (`mcp__claude_ai_memory__*`) → everything, personal and company: issues, people, profiles, books, holidays, favourite things.
 - `gh` is not installed — don't use it.
-- When processing (filtering/summarising) rather than displaying high-context tool output (`core_search`, `books_list_books`, `core_list_items`, `organizer_*`, `get_session_diff`), delegate to a subagent.
+- When processing (filtering/summarising) rather than displaying high-context tool output (`core_search`, `books_list_books`, `core_list_items`, `get_session_diff`), delegate to a subagent.
 - **Inline images** (md-images, Ghostty): a line that starts with `![alt](url-or-absolute-path)` or `<img src="..." alt="..." width="8">` is drawn as a picture. Width is in columns or a percentage like `25%`. Text after the tag on the same line becomes a caption to its right, so one such line per item makes a thumbnail list. Images mid-sentence or inside code stay text. Use them where seeing helps (covers, charts, screenshots); Dan sees the image, you only see the link.
 - Agent processes: use `agent_usage` / `agent_reap` (agent-usage MCP), not `ps`/`kill`.
 - Tests: run with `mcp__live-tests__run_tests`, not raw Bash; if it reports a config problem, follow its reply (`live-tests:setup-tests`).
@@ -48,7 +48,7 @@ Tools and skills are actively developed and often have bugs. If you hit one, ask
 
 - Facts about Dan, people, past decisions or past work → the memory system, before asking or guessing.
 - Time use → ActivityWatch at http://127.0.0.1:5600 (curl needs the sandbox off). Scripts: `~/code/conversations/usage-review/2026-12-10/` (`run.sh`).
-- EquiStamp org ops (people, teams, rates, projects, GitHub access, Discord/Slack roles) → equistamp-admin MCP tools, not code, the DB or raw APIs.
+- EquiStamp org ops (people, teams, rates, projects, GitHub access, Discord/Slack roles) → the equistamp-admin MCP tools, which come from the `claude.ai equistamp (2)` connector (`mcp__claude_ai_equistamp_2__*`), not code, the DB or raw APIs. If it only offers `authenticate`, ask Dan to sign in through `/mcp`.
 - AWS → `aws sso login --sso-session equistamp` covers every `es-*` profile and `staging`; `es-staging-org` is the separate `equistamp-staging` session. Say which profile/account you're acting on.
 
 ---
