@@ -69,7 +69,27 @@ Dan is CTO and intentionally doesn't implement. Default to diagnosing, reporting
 ## Engineering Workflow
 
 - **TDD** — failing test first, watch it fail, then implement to green, unless Dan says otherwise.
-- **Open questions** — keep `docs/open-questions.md` current: add questions for Dan as they arise, remove answered ones, list judgement calls he may want to override. Before presenting them, re-check each is still open; give at most 10 at a time, each with one line of plain context and a recommended default, so "yes" can settle it.
+- **Open questions** — keep `docs/open-questions.md` (in the project root) current: add questions for Dan as they arise, remove answered ones, list judgement calls he may want to override. Before presenting them, re-check each is still open; give at most 10 at a time, each with one line of plain context and a recommended default, so "yes" can settle it.
+  - Anything you need the user to decide goes under `## Waiting on user`, as well as in your reply. The `/waiting` pane reads only that section and `## Current goals`, so write it before you end the turn, and never say something is "still waiting on you" without an entry there. Skip a small question that only matters right now.
+  - One entry per decision, in exactly this shape:
+    ```
+    ### <the question, readable without the conversation, answerable with yes or no where possible>
+    Asked: <date>, <your session name>
+    Default: <what you recommend>
+
+    <the explanation shown under Details: what it is about and why it came up, what each option means in practice, what you recommend and why. Plain words, terms defined, under about 150 words.>
+    ```
+  - Work that will outlast the turn goes under `## Current goals`, one entry per goal, in this shape. Before you end a turn, update your own goals and remove finished ones; leave other sessions' goals alone.
+    ```
+    ### <the goal>
+    Started: <date and time work on it began, as 2026-12-29 14:30; never changes>
+    Updated: <date>, <your session name>
+    Progress: <your honest estimate of how much is done, as 40%>
+    Next: <the next step, or what it is blocked on>
+
+    <what is done, what is left, and anything running or waiting to land. Plain words, under about 100 words.>
+    ```
+  - Judgement calls and notes go in other sections. If a file you're editing has open decisions elsewhere, move them into this shape.
 - **Commits** — don't commit docs (notes, reports, plans, open-questions) unless asked.
 - **Code comments can be stale** — verify claims in comments against the code before relying on them.
 - **Tests** — prefer changing an existing test over adding one; keep only tests that will stay useful. Fix failing tests even if they're not your fault.

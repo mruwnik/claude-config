@@ -23,6 +23,11 @@
       "name": "md-images",
       "source": "./md-images",
       "description": "Draws images in Claude's replies inline (Ghostty/kitty), with sizes and thumbnail lists"
+    },
+    {
+      "name": "waiting-on-you",
+      "source": "./waiting-on-you",
+      "description": "Claude's open questions and current goals from docs/open-questions.md, in the /waiting pane"
     }
   ]
 }

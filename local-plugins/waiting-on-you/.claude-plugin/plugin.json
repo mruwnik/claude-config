@@ -1,0 +1,6 @@
+{
+  "name": "waiting-on-you",
+  "version": "0.5.0",
+  "description": "Shows Claude's open questions and current goals from docs/open-questions.md: a count in the footer, and /waiting to answer, comment or get an explanation",
+  "types": "./types/index.d.ts"
+}
